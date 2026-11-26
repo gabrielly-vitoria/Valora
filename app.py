@@ -423,3 +423,4 @@ with tab_relatorios:
     st.info(
         "Adiciona despesas ou gastos fixos para visualizar os relatórios e"
         " gráficos."
+    )
