@@ -4,6 +4,18 @@ import os
 import matplotlib.pyplot as plt
 import streamlit as st
 
+# ---- ADICIONE ESTAS LINHAS LOGO ABAIXO ----
+from supabase import create_client, Client
+
+url = st.secrets["supabase"]["url"]
+key = st.secrets["supabase"]["key"]
+
+@st.cache_resource
+def init_supabase() -> Client:
+    return create_client(url, key)
+
+supabase: Client = init_supabase()
+
 # Configuração da Página
 st.set_page_config(
     page_title="Meu Financeiro", page_icon="💰", layout="centered"
