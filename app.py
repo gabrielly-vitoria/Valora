@@ -3,10 +3,9 @@ import json
 import os
 import matplotlib.pyplot as plt
 import streamlit as st
-
-# ---- ADICIONE ESTAS LINHAS LOGO ABAIXO ----
 from supabase import create_client, Client
 
+# ---- LIGAÇÃO AO SUPABASE ----
 url = st.secrets["supabase"]["url"]
 key = st.secrets["supabase"]["key"]
 
@@ -43,7 +42,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-FILE_NAME = "finance_data.json"
 CATEGORIAS_FIXAS = [
     "Alimentação",
     "Lazer",
@@ -56,36 +54,55 @@ CATEGORIAS_FIXAS = [
     "Outros",
 ]
 
+# --- FUNÇÕES DE SUPORTE AO SUPABASE (TRANSAÇÕES) ---
+def carregar_transacoes_supabase():
+    try:
+        response = supabase.table("transactions").select("*").execute()
+        return response.data if response.data else []
+    except Exception as e:
+        st.error(f"Erro ao carregar transações do Supabase: {e}")
+        return []
 
-def load_data():
+def adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov):
+    try:
+        supabase.table("transactions").insert({
+            "user_id": "default_user",  # Valor temporário para testes
+            "tipo": tipo,
+            "valor": float(valor),
+            "categoria": categoria,
+            "descricao": descricao,
+            "data": data_mov
+        }).execute()
+    except Exception as e:
+        st.error(f"Erro ao guardar no Supabase: {e}")
+
+def excluir_transacao_supabase(transacao_id):
+    try:
+        supabase.table("transactions").delete().eq("id", transacao_id).execute()
+    except Exception as e:
+        st.error(f"Erro ao excluir do Supabase: {e}")
+
+# Para metas, orçamentos e gastos fixos (mantemos em sessão/json local por enquanto, ou focamos nas transações)
+FILE_NAME = "finance_data.json"
+
+def load_local_data():
   if os.path.exists(FILE_NAME):
     try:
       with open(FILE_NAME, "r", encoding="utf-8") as f:
         content = json.load(f)
-        if "transactions" not in content:
-          content["transactions"] = []
-        if "goals" not in content:
-          content["goals"] = []
-        if "fixed_expenses" not in content:
-          content["fixed_expenses"] = []
-        if "budgets" not in content:
-          content["budgets"] = {}
         return content
     except:
       pass
-  return {"transactions": [], "goals": [], "fixed_expenses": [], "budgets": {}}
+  return {"goals": [], "fixed_expenses": [], "budgets": {}}
 
-
-def save_data(data):
+def save_local_data(data):
   with open(FILE_NAME, "w", encoding="utf-8") as f:
     json.dump(data, f, ensure_ascii=False, indent=4)
 
+if "local_data" not in st.session_state:
+  st.session_state.local_data = load_local_data()
 
-# Inicializar dados na sessão
-if "data" not in st.session_state:
-  st.session_state.data = load_data()
-
-data = st.session_state.data
+local_data = st.session_state.local_data
 
 st.title("💰 Meu Financeiro")
 
@@ -94,11 +111,14 @@ tab_inicio, tab_mov, tab_fixos, tab_metas, tab_relatorios = st.tabs(
     ["Início", "Movimentações", "Gastos Fixos", "Metas", "Relatórios"]
 )
 
+# Carregar transações diretamente da tabela do Supabase
+transactions = carregar_transacoes_supabase()
+
 # --- ABA 1: INÍCIO ---
 with tab_inicio:
   st.subheader("Visão Geral")
 
-  # Gestão de Orçamentos (Expander para substituir a janela pop-up)
+  # Gestão de Orçamentos
   with st.expander("⚙️ Definir Limites de Orçamento por Categoria"):
     col_orc1, col_orc2 = st.columns(2)
     with col_orc1:
@@ -108,39 +128,39 @@ with tab_inicio:
       )
       if st.button("Salvar Orçamento"):
         if val_orc > 0:
-          data["budgets"][cat_orc] = val_orc
+          local_data["budgets"][cat_orc] = val_orc
           st.success(f"Orçamento para '{cat_orc}' definido para R$ {val_orc:.2f}!")
         else:
-          if cat_orc in data["budgets"]:
-            del data["budgets"][cat_orc]
+          if cat_orc in local_data["budgets"]:
+            del local_data["budgets"][cat_orc]
           st.success(f"Orçamento para '{cat_orc}' removido!")
-        save_data(data)
+        save_local_data(local_data)
         st.rerun()
 
     with col_orc2:
       st.markdown("**Orçamentos Atuais:**")
-      if data.get("budgets"):
-        for c, v in data["budgets"].items():
+      if local_data.get("budgets"):
+        for c, v in local_data["budgets"].items():
           col_b1, col_b2 = st.columns([3, 1])
           col_b1.write(f"- {c}: R$ {v:.2f}")
           if col_b2.button("❌", key=f"del_bud_{c}"):
-            del data["budgets"][c]
-            save_data(data)
+            del local_data["budgets"][c]
+            save_local_data(local_data)
             st.rerun()
       else:
         st.info("Nenhum orçamento definido.")
 
-  # Cálculos de Totais
+  # Cálculos de Totais baseados no Supabase
   total_receitas = sum(
-      t["valor"] for t in data["transactions"] if t["tipo"] == "Receita"
+      t["valor"] for t in transactions if t["tipo"] == "Receita"
   )
   total_despesas = sum(
-      t["valor"] for t in data["transactions"] if t["tipo"] == "Despesa"
+      t["valor"] for t in transactions if t["tipo"] == "Despesa"
   )
   saldo_atual = total_receitas - total_despesas
 
   total_fixos_mensal = 0.0
-  for f in data.get("fixed_expenses", []):
+  for f in local_data.get("fixed_expenses", []):
     val = f["valor"]
     freq = f["frequencia"]
     if freq == "Semanal":
@@ -151,7 +171,7 @@ with tab_inicio:
       total_fixos_mensal += val
 
   total_guardado_metas = sum(
-      g.get("valor_guardado", 0.0) for g in data.get("goals", [])
+      g.get("valor_guardado", 0.0) for g in local_data.get("goals", [])
   )
   valor_estimado = saldo_atual - total_fixos_mensal - total_guardado_metas
 
@@ -167,8 +187,8 @@ with tab_inicio:
   col_res2.metric(label="Despesas Totais", value=f"R$ {total_despesas:.2f}")
 
   st.markdown("### Últimas Movimentações")
-  if data["transactions"]:
-    for t in reversed(data["transactions"][-4:]):
+  if transactions:
+    for t in reversed(transactions[-4:]):
       sinal = "+ " if t["tipo"] == "Receita" else "- "
       st.write(
           f"**{t['data']}** | {t['tipo']} | {t['categoria']} ({t['descricao']}):"
@@ -182,7 +202,6 @@ with tab_inicio:
 with tab_mov:
   st.subheader("Registar / Gerir Movimentações")
 
-  # Filtro por Mês
   filtro_mes = st.text_input(
       "Filtrar por Mês (MM/AAAA ou deixe em branco para ver tudo):",
       datetime.date.today().strftime("%m/%Y"),
@@ -202,16 +221,15 @@ with tab_mov:
       if valor <= 0:
         st.error("Digite um valor válido!")
       else:
-        # Alerta de Orçamento
         if (
             tipo == "Despesa"
-            and categoria in data.get("budgets", {})
-            and data["budgets"][categoria] > 0
+            and categoria in local_data.get("budgets", {})
+            and local_data["budgets"][categoria] > 0
         ):
-          limite = data["budgets"][categoria]
+          limite = local_data["budgets"][categoria]
           gasto_atual_cat = sum(
               t["valor"]
-              for t in data["transactions"]
+              for t in transactions
               if t["tipo"] == "Despesa" and t["categoria"] == categoria
           )
           if (gasto_atual_cat + valor) > limite:
@@ -220,24 +238,14 @@ with tab_mov:
                 f" {limite:.2f} para a categoria '{categoria}'."
             )
 
-        new_id = (
-            max([t.get("id", 0) for t in data["transactions"]], default=0) + 1
-        )
-        data["transactions"].append({
-            "id": new_id,
-            "tipo": tipo,
-            "valor": valor,
-            "categoria": categoria,
-            "descricao": descricao,
-            "data": data_mov,
-        })
-        save_data(data)
-        st.success("Movimentação registada com sucesso!")
+        # Grava diretamente no Supabase
+        adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov)
+        st.success("Movimentação registada com sucesso no Supabase!")
         st.rerun()
 
   st.markdown("### Histórico")
-  if data["transactions"]:
-    for t in reversed(data["transactions"]):
+  if transactions:
+    for t in reversed(transactions):
       if filtro_mes and not t["data"].endswith(filtro_mes):
         continue
       col_m1, col_m2 = st.columns([5, 1])
@@ -246,10 +254,7 @@ with tab_mov:
           f" | {t['data']} | *{t['descricao']}*"
       )
       if col_m2.button("Excluir", key=f"del_trans_{t['id']}"):
-        data["transactions"] = [
-            x for x in data["transactions"] if x["id"] != t["id"]
-        ]
-        save_data(data)
+        excluir_transacao_supabase(t['id'])
         st.rerun()
   else:
     st.info("Sem movimentações para exibir.")
@@ -270,32 +275,32 @@ with tab_fixos:
         st.error("Preencha o nome e um valor válido.")
       else:
         new_id = (
-            max([f.get("id", 0) for f in data["fixed_expenses"]], default=0) + 1
+            max([f.get("id", 0) for f in local_data["fixed_expenses"]], default=0) + 1
         )
-        data["fixed_expenses"].append({
+        local_data["fixed_expenses"].append({
             "id": new_id,
             "nome": nome_fixo,
             "valor": valor_fixo,
             "frequencia": freq_fixo,
             "categoria": cat_fixo,
         })
-        save_data(data)
+        save_local_data(local_data)
         st.success("Gasto fixo cadastrado com sucesso!")
         st.rerun()
 
   st.markdown("### Lista de Gastos Fixos")
-  if data.get("fixed_expenses"):
-    for f in data["fixed_expenses"]:
+  if local_data.get("fixed_expenses"):
+    for f in local_data["fixed_expenses"]:
       col_f1, col_f2 = st.columns([5, 1])
       col_f1.write(
           f"🔹 **{f['nome']}** - R$ {f['valor']:.2f} ({f['frequencia']}) |"
           f" {f['categoria']}"
       )
       if col_f2.button("Excluir", key=f"del_fixo_{f['id']}"):
-        data["fixed_expenses"] = [
-            x for x in data["fixed_expenses"] if x["id"] != f["id"]
+        local_data["fixed_expenses"] = [
+            x for x in local_data["fixed_expenses"] if x["id"] != f["id"]
         ]
-        save_data(data)
+        save_local_data(local_data)
         st.rerun()
   else:
     st.info("Nenhum gasto fixo cadastrado.")
@@ -319,21 +324,21 @@ with tab_metas:
       if not nome_meta or val_desejado <= 0:
         st.error("Preencha o nome e um valor desejado válido.")
       else:
-        new_id = max([g.get("id", 0) for g in data["goals"]], default=0) + 1
-        data["goals"].append({
+        new_id = max([g.get("id", 0) for g in local_data["goals"]], default=0) + 1
+        local_data["goals"].append({
             "id": new_id,
             "nome": nome_meta,
             "valor_desejado": val_desejado,
             "valor_guardado": val_guardado,
             "prazo": prazo_meta if prazo_meta else "Indefinido",
         })
-        save_data(data)
+        save_local_data(local_data)
         st.success("Meta criada com sucesso!")
         st.rerun()
 
   st.markdown("### Acompanhamento")
-  if data.get("goals"):
-    for g in data["goals"]:
+  if local_data.get("goals"):
+    for g in local_data["goals"]:
       falta = max(0.0, g["valor_desejado"] - g["valor_guardado"])
       st.write(
           f"🎯 **{g['nome']}** | Desejado: R$ {g['valor_desejado']:.2f} |"
@@ -351,13 +356,13 @@ with tab_metas:
       if col_g2.button("Depositar", key=f"btn_dep_{g['id']}"):
         if add_val > 0:
           g["valor_guardado"] += add_val
-          save_data(data)
+          save_local_data(local_data)
           st.success("Valor adicionado à meta!")
           st.rerun()
 
       if st.button("Excluir Meta", key=f"del_meta_{g['id']}"):
-        data["goals"] = [x for x in data["goals"] if x["id"] != g["id"]]
-        save_data(data)
+        local_data["goals"] = [x for x in local_data["goals"] if x["id"] != g["id"]]
+        save_local_data(local_data)
         st.rerun()
       st.markdown("---")
   else:
@@ -368,16 +373,15 @@ with tab_metas:
 with tab_relatorios:
   st.subheader("Relatórios e Gráficos")
 
-  despesas = [t for t in data["transactions"] if t["tipo"] == "Despesa"] + [
+  despesas = [t for t in transactions if t["tipo"] == "Despesa"] + [
       {"categoria": f["categoria"], "valor": f["valor"]}
-      for f in data.get("fixed_expenses", [])
+      for f in local_data.get("fixed_expenses", [])
   ]
 
   if despesas:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
     fig.patch.set_facecolor("#ffffff")
 
-    # Gráfico de Pizza (Despesas por Categoria)
     categorias = {}
     for d in despesas:
       cat = d["categoria"]
@@ -399,8 +403,7 @@ with tab_relatorios:
     )
     ax1.set_title("Despesas Totais por Categoria", fontsize=10, color="#3a2e5c")
 
-    # Gráfico de Barras (Progresso das Metas)
-    goals = data.get("goals", [])
+    goals = local_data.get("goals", [])
     if goals:
       nomes = [g["nome"] for g in goals]
       guardados = [g["valor_guardado"] for g in goals]
