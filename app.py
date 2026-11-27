@@ -337,12 +337,23 @@ with tab_fixos:
   st.markdown("### Lista de Gastos Fixos")
   if local_data.get("fixed_expenses"):
     for f in local_data["fixed_expenses"]:
-      col_f1, col_f2 = st.columns([5, 1])
-      col_f1.write(
-          f"🔹 **{f['nome']}** - R$ {f['valor']:.2f} ({f['frequencia']}) |"
-          f" {f['categoria']}"
-      )
-      if col_f2.button("Excluir", key=f"del_fixo_{f['id']}"):
+      with st.expander(f"🔹 {f['nome']} - R$ {f['valor']:.2f} ({f['frequencia']})"):
+        with st.form(key=f"form_edit_fixo_{f['id']}"):
+          novo_nome = st.text_input("Novo Nome", value=f["nome"])
+          novo_valor = st.number_input("Novo Valor (R$)", min_value=0.0, format="%.2f", value=float(f["valor"]))
+          nova_freq = st.selectbox("Nova Frequência", ["Semanal", "Mensal", "Anual"], index=["Semanal", "Mensal", "Anual"].index(f["frequencia"]))
+          nova_cat = st.selectbox("Nova Categoria", CATEGORIAS_FIXAS, index=CATEGORIAS_FIXAS.index(f["categoria"]) if f["categoria"] in CATEGORIAS_FIXAS else 0)
+
+          if st.form_submit_button("Salvar Alterações"):
+            f["nome"] = novo_nome
+            f["valor"] = novo_valor
+            f["frequencia"] = nova_freq
+            f["categoria"] = nova_cat
+            save_local_data(local_data)
+            st.success("Gasto fixo atualizado com sucesso!")
+            st.rerun()
+
+      if st.button("🗑️ Excluir Gasto", key=f"del_fixo_{f['id']}"):
         local_data["fixed_expenses"] = [
             x for x in local_data["fixed_expenses"] if x["id"] != f["id"]
         ]
@@ -350,7 +361,6 @@ with tab_fixos:
         st.rerun()
   else:
     st.info("Nenhum gasto fixo cadastrado.")
-
 
 
 
@@ -388,11 +398,20 @@ with tab_metas:
   if local_data.get("goals"):
     for g in local_data["goals"]:
       falta = max(0.0, g["valor_desejado"] - g["valor_guardado"])
-      st.write(
-          f"🎯 **{g['nome']}** | Desejado: R$ {g['valor_desejado']:.2f} |"
-          f" Guardado: **R$ {g['valor_guardado']:.2f}** | Falta: R$ {falta:.2f}"
-          f" | Prazo: {g['prazo']}"
-      )
+      
+      with st.expander(f"🎯 {g['nome']} | Guardado: R$ {g['valor_guardado']:.2f} / R$ {g['valor_desejado']:.2f}"):
+        with st.form(key=f"form_edit_meta_{g['id']}"):
+          novo_nome_meta = st.text_input("Nome da Meta", value=g["nome"])
+          novo_val_desejado = st.number_input("Valor Desejado (R$)", min_value=0.0, format="%.2f", value=float(g["valor_desejado"]))
+          novo_prazo = st.text_input("Prazo", value=g.get("prazo", "Indefinido"))
+
+          if st.form_submit_button("Atualizar Meta"):
+            g["nome"] = novo_nome_meta
+            g["valor_desejado"] = novo_val_desejado
+            g["prazo"] = novo_prazo
+            save_local_data(local_data)
+            st.success("Meta atualizada com sucesso!")
+            st.rerun()
 
       col_g1, col_g2 = st.columns([3, 1])
       add_val = col_g1.number_input(
