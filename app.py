@@ -1,7 +1,4 @@
 import datetime
-import json
-import os
-import matplotlib.pyplot as plt
 import streamlit as st
 from supabase import create_client, Client
 
@@ -67,7 +64,6 @@ if st.session_state.user is None and "session_token" in st.query_params:
             st.session_state.user = res.user
             st.query_params["session_token"] = res.session.refresh_token
     except Exception:
-        # Se o token expirou ou for inválido, limpa da URL
         st.query_params.clear()
 
 # Se ainda não estiver logado, mostra a tela de Login/Cadastro
@@ -88,7 +84,6 @@ if st.session_state.user is None:
                     "password": senha_login
                 })
                 st.session_state.user = response.user
-                # Salva o token na URL para sobreviver ao F5
                 st.query_params["session_token"] = response.session.refresh_token
                 st.success("Login efetuado com sucesso!")
                 st.rerun()
@@ -115,7 +110,7 @@ if st.session_state.user is None:
 # Se chegou aqui, o usuário está logado!
 user_id_atual = st.session_state.user.id
 
-# Botão de Logout na barra lateral (limpando a sessão e a URL)
+# Botão de Logout na barra lateral
 with st.sidebar:
     st.write(f"Logado como: **{st.session_state.user.email}**")
     if st.button("🚪 Terminar Sessão"):
@@ -124,19 +119,21 @@ with st.sidebar:
         st.query_params.clear()
         st.rerun()
         
-# --- FUNÇÕES DE SUPORTE AO SUPABASE (COM USER_ID REAL) ---
-def carregar_transacoes_supabase():
+# --- FUNÇÕES DO SUPABASE (DADOS ISOLADOS POR USUÁRIO) ---
+
+# 1. Transações
+def carregar_transacoes():
     try:
         response = supabase.table("transactions").select("*").eq("user_id", user_id_atual).execute()
         return response.data if response.data else []
     except Exception as e:
-        st.error(f"Erro ao carregar transações do Supabase: {e}")
+        st.error(f"Erro ao carregar transações: {e}")
         return []
 
-def adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov):
+def adicionar_transacao(tipo, valor, categoria, descricao, data_mov):
     try:
-        response = supabase.table("transactions").insert({
-            "user_id": user_id_atual,  # Vincula estritamente ao usuário logado
+        supabase.table("transactions").insert({
+            "user_id": user_id_atual,
             "tipo": tipo,
             "valor": float(valor),
             "categoria": categoria,
@@ -144,36 +141,91 @@ def adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov):
             "data": data_mov
         }).execute()
     except Exception as e:
-        st.error(f"Erro detalhado do Supabase: {str(e)}")
+        st.error(f"Erro ao inserir transação: {e}")
 
-def excluir_transacao_supabase(transacao_id):
+def excluir_transacao(transacao_id):
     try:
         supabase.table("transactions").delete().eq("id", transacao_id).eq("user_id", user_id_atual).execute()
     except Exception as e:
-        st.error(f"Erro ao excluir do Supabase: {e}")
+        st.error(f"Erro ao excluir transação: {e}")
 
-# Para metas, orçamentos e gastos fixos salvos em JSON local por usuário, 
-# podemos isolar o arquivo usando o ID do usuário:
-FILE_NAME = f"finance_data_{user_id_atual}.json"
-
-def load_local_data():
-  if os.path.exists(FILE_NAME):
+# 2. Gastos Fixos
+def carregar_gastos_fixos():
     try:
-      with open(FILE_NAME, "r", encoding="utf-8") as f:
-        content = json.load(f)
-        return content
-    except:
-      pass
-  return {"goals": [], "fixed_expenses": [], "budgets": {}}
+        res = supabase.table("fixed_expenses").select("*").eq("user_id", user_id_atual).order("id").execute()
+        return res.data if res.data else []
+    except Exception:
+        return []
 
-def save_local_data(data):
-  with open(FILE_NAME, "w", encoding="utf-8") as f:
-    json.dump(data, f, ensure_ascii=False, indent=4)
+def adicionar_gasto_fixo(nome, valor, frequencia, categoria):
+    supabase.table("fixed_expenses").insert({
+        "user_id": user_id_atual,
+        "nome": nome,
+        "valor": float(valor),
+        "frequencia": frequencia,
+        "categoria": categoria
+    }).execute()
 
-if "local_data" not in st.session_state:
-  st.session_state.local_data = load_local_data()
+def editar_gasto_fixo(gasto_id, nome, valor, frequencia, categoria):
+    supabase.table("fixed_expenses").update({
+        "nome": nome,
+        "valor": float(valor),
+        "frequencia": frequencia,
+        "categoria": categoria
+    }).eq("id", gasto_id).eq("user_id", user_id_atual).execute()
 
-local_data = st.session_state.local_data
+def excluir_gasto_fixo(gasto_id):
+    supabase.table("fixed_expenses").delete().eq("id", gasto_id).eq("user_id", user_id_atual).execute()
+
+# 3. Metas
+def carregar_metas():
+    try:
+        res = supabase.table("goals").select("*").eq("user_id", user_id_atual).order("id").execute()
+        return res.data if res.data else []
+    except Exception:
+        return []
+
+def adicionar_meta(nome, valor_desejado, valor_guardado, prazo):
+    supabase.table("goals").insert({
+        "user_id": user_id_atual,
+        "nome": nome,
+        "valor_desejado": float(valor_desejado),
+        "valor_guardado": float(valor_guardado),
+        "prazo": prazo
+    }).execute()
+
+def editar_meta(meta_id, nome, valor_desejado, prazo):
+    supabase.table("goals").update({
+        "nome": nome,
+        "valor_desejado": float(valor_desejado),
+        "prazo": prazo
+    }).eq("id", meta_id).eq("user_id", user_id_atual).execute()
+
+def depositar_meta(meta_id, novo_valor_guardado):
+    supabase.table("goals").update({
+        "valor_guardado": float(novo_valor_guardado)
+    }).eq("id", meta_id).eq("user_id", user_id_atual).execute()
+
+def excluir_meta(meta_id):
+    supabase.table("goals").delete().eq("id", meta_id).eq("user_id", user_id_atual).execute()
+
+# 4. Orçamentos
+def carregar_orcamentos():
+    try:
+        res = supabase.table("budgets").select("*").eq("user_id", user_id_atual).execute()
+        return {item["categoria"]: item["limite"] for item in res.data} if res.data else {}
+    except Exception:
+        return {}
+
+def salvar_orcamento(categoria, limite):
+    supabase.table("budgets").upsert({
+        "user_id": user_id_atual,
+        "categoria": categoria,
+        "limite": float(limite)
+    }, on_conflict="user_id,categoria").execute()
+
+def deletar_orcamento(categoria):
+    supabase.table("budgets").delete().eq("categoria", categoria).eq("user_id", user_id_atual).execute()
 
 st.title("💰 Meu Financeiro")
 
@@ -182,8 +234,12 @@ tab_inicio, tab_mov, tab_fixos, tab_metas, tab_relatorios = st.tabs(
     ["Início", "Movimentações", "Gastos Fixos", "Metas", "Relatórios"]
 )
 
-# Carregar transações do usuário logado
-transactions = carregar_transacoes_supabase()
+# Carregar todos os dados do Supabase para o usuário logado
+transactions = carregar_transacoes()
+fixed_expenses = carregar_gastos_fixos()
+goals = carregar_metas()
+budgets = carregar_orcamentos()
+
 
 # --- ABA 1: INÍCIO ---
 with tab_inicio:
@@ -198,24 +254,21 @@ with tab_inicio:
       )
       if st.button("Salvar Orçamento"):
         if val_orc > 0:
-          local_data["budgets"][cat_orc] = val_orc
+          salvar_orcamento(cat_orc, val_orc)
           st.success(f"Orçamento para '{cat_orc}' definido para R$ {val_orc:.2f}!")
         else:
-          if cat_orc in local_data["budgets"]:
-            del local_data["budgets"][cat_orc]
+          deletar_orcamento(cat_orc)
           st.success(f"Orçamento para '{cat_orc}' removido!")
-        save_local_data(local_data)
         st.rerun()
 
     with col_orc2:
       st.markdown("**Orçamentos Atuais:**")
-      if local_data.get("budgets"):
-        for c, v in local_data["budgets"].items():
+      if budgets:
+        for c, v in budgets.items():
           col_b1, col_b2 = st.columns([3, 1])
           col_b1.write(f"- {c}: R$ {v:.2f}")
           if col_b2.button("❌", key=f"del_bud_{c}"):
-            del local_data["budgets"][c]
-            save_local_data(local_data)
+            deletar_orcamento(c)
             st.rerun()
       else:
         st.info("Nenhum orçamento definido.")
@@ -225,8 +278,8 @@ with tab_inicio:
   saldo_atual = total_receitas - total_despesas
 
   total_fixos_mensal = 0.0
-  for f in local_data.get("fixed_expenses", []):
-    val = f["valor"]
+  for f in fixed_expenses:
+    val = float(f["valor"])
     freq = f["frequencia"]
     if freq == "Semanal":
       total_fixos_mensal += val * 4.33
@@ -236,7 +289,7 @@ with tab_inicio:
       total_fixos_mensal += val
 
   total_guardado_metas = sum(
-      g.get("valor_guardado", 0.0) for g in local_data.get("goals", [])
+      float(g.get("valor_guardado", 0.0)) for g in goals
   )
   valor_estimado = saldo_atual - total_fixos_mensal - total_guardado_metas
 
@@ -285,7 +338,7 @@ with tab_mov:
       if valor <= 0:
         st.error("Digite um valor válido!")
       else:
-        adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov)
+        adicionar_transacao(tipo, valor, categoria, descricao, data_mov)
         st.success("Movimentação registada com sucesso!")
         st.rerun()
 
@@ -300,7 +353,7 @@ with tab_mov:
           f" | {t['data']} | *{t['descricao']}*"
       )
       if col_m2.button("Excluir", key=f"del_trans_{t['id']}"):
-        excluir_transacao_supabase(t['id'])
+        excluir_transacao(t['id'])
         st.rerun()
   else:
     st.info("Sem movimentações para exibir.")
@@ -311,7 +364,7 @@ with tab_fixos:
   st.subheader("Gastos Fixos Recorrentes")
 
   with st.form("form_fixo", clear_on_submit=True):
-    nome_fixo = st.text_input("Identificação (ex: Aluguer, Internet)")
+    nome_fixo = st.text_input("Identificação (ex: Aluguel, Internet)")
     valor_fixo = st.number_input("Valor (R$)", min_value=0.0, format="%.2f")
     freq_fixo = st.selectbox("Frequência", ["Semanal", "Mensal", "Anual"])
     cat_fixo = st.selectbox("Categoria", CATEGORIAS_FIXAS, key="cat_fixo_sel")
@@ -320,28 +373,17 @@ with tab_fixos:
       if not nome_fixo or valor_fixo <= 0:
         st.error("Preencha o nome e um valor válido.")
       else:
-        new_id = (
-            max([f.get("id", 0) for f in local_data["fixed_expenses"]], default=0) + 1
-        )
-        local_data["fixed_expenses"].append({
-            "id": new_id,
-            "nome": nome_fixo,
-            "valor": valor_fixo,
-            "frequencia": freq_fixo,
-            "categoria": cat_fixo,
-        })
-        save_local_data(local_data)
+        adicionar_gasto_fixo(nome_fixo, valor_fixo, freq_fixo, cat_fixo)
         st.success("Gasto fixo cadastrado com sucesso!")
         st.rerun()
 
   st.markdown("### Lista de Gastos Fixos")
-  if local_data.get("fixed_expenses"):
-    for f in local_data["fixed_expenses"]:
-      # Criamos colunas para o Expander ficar de um lado e o botão de excluir do outro
+  if fixed_expenses:
+    for f in fixed_expenses:
       col_item, col_btn = st.columns([4, 1])
       
       with col_item:
-        with st.expander(f"🔹 {f['nome']} - R$ {f['valor']:.2f} ({f['frequencia']})"):
+        with st.expander(f"🔹 {f['nome']} - R$ {float(f['valor']):.2f} ({f['frequencia']})"):
           with st.form(key=f"form_edit_fixo_{f['id']}"):
             novo_nome = st.text_input("Novo Nome", value=f["nome"])
             novo_valor = st.number_input("Novo Valor (R$)", min_value=0.0, format="%.2f", value=float(f["valor"]))
@@ -349,26 +391,17 @@ with tab_fixos:
             nova_cat = st.selectbox("Nova Categoria", CATEGORIAS_FIXAS, index=CATEGORIAS_FIXAS.index(f["categoria"]) if f["categoria"] in CATEGORIAS_FIXAS else 0)
 
             if st.form_submit_button("Salvar Alterações"):
-              f["nome"] = novo_nome
-              f["valor"] = novo_valor
-              f["frequencia"] = nova_freq
-              f["categoria"] = nova_cat
-              save_local_data(local_data)
+              editar_gasto_fixo(f["id"], novo_nome, novo_valor, nova_freq, nova_cat)
               st.success("Gasto fixo atualizado com sucesso!")
               st.rerun()
 
       with col_btn:
-        # Botão de excluir isolado na sua própria coluna com chave única
-        st.write("") # Pequeno ajuste visual para alinhar com o expander
+        st.write("")
         if st.button("🗑️ Excluir", key=f"del_fixo_{f['id']}"):
-          local_data["fixed_expenses"] = [
-              x for x in local_data["fixed_expenses"] if x["id"] != f["id"]
-          ]
-          save_local_data(local_data)
+          excluir_gasto_fixo(f["id"])
           st.rerun()
   else:
     st.info("Nenhum gasto fixo cadastrado.")
-
 
 
 # --- ABA 4: METAS ---
@@ -377,72 +410,49 @@ with tab_metas:
 
   with st.form("form_meta", clear_on_submit=True):
     nome_meta = st.text_input("Nome da Meta")
-    val_desejado = st.number_input(
-        "Valor Desejado (R$)", min_value=0.0, format="%.2f"
-    )
-    val_guardado = st.number_input(
-        "Já Guardado Inicial (R$)", min_value=0.0, format="%.2f"
-    )
+    val_desejado = st.number_input("Valor Desejado (R$)", min_value=0.0, format="%.2f")
+    val_guardado = st.number_input("Já Guardado Inicial (R$)", min_value=0.0, format="%.2f")
     prazo_meta = st.text_input("Prazo (ex: Dezembro/2026)")
 
     if st.form_submit_button("Salvar Meta"):
       if not nome_meta or val_desejado <= 0:
         st.error("Preencha o nome e um valor desejado válido.")
       else:
-        new_id = max([g.get("id", 0) for g in local_data["goals"]], default=0) + 1
-        local_data["goals"].append({
-            "id": new_id,
-            "nome": nome_meta,
-            "valor_desejado": val_desejado,
-            "valor_guardado": val_guardado,
-            "prazo": prazo_meta if prazo_meta else "Indefinido",
-        })
-        save_local_data(local_data)
+        adicionar_meta(nome_meta, val_desejado, val_guardado, prazo_meta if prazo_meta else "Indefinido")
         st.success("Meta criada com sucesso!")
         st.rerun()
 
   st.markdown("### Acompanhamento")
-  if local_data.get("goals"):
-    for g in local_data["goals"]:
-      falta = max(0.0, g["valor_desejado"] - g["valor_guardado"])
+  if goals:
+    for g in goals:
+      val_des = float(g["valor_desejado"])
+      val_gua = float(g["valor_guardado"])
       
-      # Colunas para organizar o Expander de edição e o botão de excluir meta lado a lado
       col_m1, col_m2 = st.columns([4, 1])
       
       with col_m1:
-        with st.expander(f"🎯 {g['nome']} | Guardado: R$ {g['valor_guardado']:.2f} / R$ {g['valor_desejado']:.2f}"):
+        with st.expander(f"🎯 {g['nome']} | Guardado: R$ {val_gua:.2f} / R$ {val_des:.2f}"):
           with st.form(key=f"form_edit_meta_{g['id']}"):
             novo_nome_meta = st.text_input("Nome da Meta", value=g["nome"])
-            novo_val_desejado = st.number_input("Valor Desejado (R$)", min_value=0.0, format="%.2f", value=float(g["valor_desejado"]))
-            novo_prazo = st.text_input("Prazo", value=g.get("prazo", "Indefinido"))
+            novo_val_desejado = st.number_input("Valor Desejado (R$)", min_value=0.0, format="%.2f", value=val_des)
+            novo_prazo = st.text_input("Prazo", value=g.get("prazo") or "Indefinido")
 
             if st.form_submit_button("Atualizar Meta"):
-              g["nome"] = novo_nome_meta
-              g["valor_desejado"] = novo_val_desejado
-              g["prazo"] = novo_prazo
-              save_local_data(local_data)
+              editar_meta(g["id"], novo_nome_meta, novo_val_desejado, novo_prazo)
               st.success("Meta atualizada com sucesso!")
               st.rerun()
 
       with col_m2:
         st.write("")
         if st.button("🗑️ Excluir", key=f"del_meta_{g['id']}"):
-          local_data["goals"] = [x for x in local_data["goals"] if x["id"] != g["id"]]
-          save_local_data(local_data)
+          excluir_meta(g["id"])
           st.rerun()
 
-      # Área de depósito de valores na meta
       col_dep1, col_dep2 = st.columns([3, 1])
-      add_val = col_dep1.number_input(
-          "Adicionar valor",
-          min_value=0.0,
-          format="%.2f",
-          key=f"add_g_{g['id']}",
-      )
+      add_val = col_dep1.number_input("Adicionar valor", min_value=0.0, format="%.2f", key=f"add_g_{g['id']}")
       if col_dep2.button("Depositar", key=f"btn_dep_{g['id']}"):
         if add_val > 0:
-          g["valor_guardado"] += add_val
-          save_local_data(local_data)
+          depositar_meta(g["id"], val_gua + add_val)
           st.success("Valor adicionado à meta!")
           st.rerun()
 
@@ -459,11 +469,11 @@ with tab_relatorios:
     import plotly.graph_objects as go
 
     despesas = [t for t in transactions if t["tipo"] == "Despesa"] + [
-        {"categoria": f["categoria"], "valor": f["valor"]}
-        for f in local_data.get("fixed_expenses", [])
+        {"categoria": f["categoria"], "valor": float(f["valor"])}
+        for f in fixed_expenses
     ]
 
-    if despesas or local_data.get("goals", []):
+    if despesas or goals:
         col_r1, col_r2 = st.columns(2)
 
         # Gráfico 1: Pizza de Despesas por Categoria
@@ -494,11 +504,10 @@ with tab_relatorios:
 
         # Gráfico 2: Barras de Progresso das Metas
         with col_r2:
-            goals = local_data.get("goals", [])
             if goals:
-                nomes = [g["name"] if "name" in g else g["nome"] for g in goals]
-                guardados = [g["valor_guardado"] for g in goals]
-                desejados = [g["valor_desejado"] for g in goals]
+                nomes = [g["nome"] for g in goals]
+                guardados = [float(g["valor_guardado"]) for g in goals]
+                desejados = [float(g["valor_desejado"]) for g in goals]
 
                 fig_bar = go.Figure(data=[
                     go.Bar(name='Valor Desejado', x=nomes, y=desejados, marker_color='#e2d7f8'),
