@@ -351,6 +351,36 @@ with tab_fixos:
   else:
     st.info("Nenhum gasto fixo cadastrado.")
 
+st.markdown("### Lista de Gastos Fixos")
+  if local_data.get("fixed_expenses"):
+    for f in local_data["fixed_expenses"]:
+      with st.expander(f"🔹 {f['nome']} - R$ {f['valor']:.2f} ({f['frequencia']})"):
+        with st.form(key=f"form_edit_fixo_{f['id']}"):
+          novo_nome = st.text_input("Novo Nome", value=f["nome"])
+          novo_valor = st.number_input("Novo Valor (R$)", min_value=0.0, format="%.2f", value=float(f["valor"]))
+          nova_freq = st.selectbox("Nova Frequência", ["Semanal", "Mensal", "Anual"], index=["Semanal", "Mensal", "Anual"].index(f["frequencia"]))
+          nova_cat = st.selectbox("Nova Categoria", CATEGORIAS_FIXAS, index=CATEGORIAS_FIXAS.index(f["categoria"]) if f["categoria"] in CATEGORIAS_FIXAS else 0)
+
+          if st.form_submit_button("Salvar Alterações"):
+            # Atualiza os dados do item na lista
+            f["nome"] = novo_nome
+            f["valor"] = novo_valor
+            f["frequencia"] = nova_freq
+            f["categoria"] = nova_cat
+            save_local_data(local_data)
+            st.success("Gasto fixo atualizado com sucesso!")
+            st.rerun()
+
+      # Botão de excluir continua disponível logo abaixo ou ao lado
+      if st.button("🗑️ Excluir Gasto", key=f"del_fixo_{f['id']}"):
+        local_data["fixed_expenses"] = [
+            x for x in local_data["fixed_expenses"] if x["id"] != f["id"]
+        ]
+        save_local_data(local_data)
+        st.rerun()
+  else:
+    st.info("Nenhum gasto fixo cadastrado.")
+
 
 # --- ABA 4: METAS ---
 with tab_metas:
