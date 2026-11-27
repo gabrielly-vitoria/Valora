@@ -124,75 +124,103 @@ def carregar_transacoes():
         return []
 
 def adicionar_transacao(tipo, valor, categoria, descricao, data_mov):
-    supabase.table("transactions").insert({
-        "user_id": user_id_atual,
-        "tipo": tipo,
-        "valor": float(valor),
-        "categoria": categoria,
-        "descricao": descricao,
-        "data": data_mov
-    }).execute()
+    try:
+        supabase.table("transactions").insert({
+            "user_id": user_id_atual,
+            "tipo": tipo,
+            "valor": float(valor),
+            "categoria": categoria,
+            "descricao": descricao,
+            "data": data_mov
+        }).execute()
+    except Exception as e:
+        st.error(f"Erro ao inserir transação: {e}")
 
 def excluir_transacao(transacao_id):
-    supabase.table("transactions").delete().eq("id", transacao_id).eq("user_id", user_id_atual).execute()
+    try:
+        supabase.table("transactions").delete().eq("id", transacao_id).eq("user_id", user_id_atual).execute()
+    except Exception as e:
+        st.error(f"Erro ao excluir transação: {e}")
 
 def carregar_gastos_fixos():
     try:
         res = supabase.table("fixed_expenses").select("*").eq("user_id", user_id_atual).order("id").execute()
         return res.data if res.data else []
-    except Exception:
+    except Exception as e:
         return []
 
 def adicionar_gasto_fixo(nome, valor, frequencia, categoria):
-    supabase.table("fixed_expenses").insert({
-        "user_id": user_id_atual,
-        "nome": nome,
-        "valor": float(valor),
-        "frequencia": frequencia,
-        "categoria": categoria
-    }).execute()
+    try:
+        supabase.table("fixed_expenses").insert({
+            "user_id": user_id_atual,
+            "nome": nome,
+            "valor": float(valor),
+            "frequencia": frequencia,
+            "categoria": categoria
+        }).execute()
+    except Exception as e:
+        st.error(f"Erro detalhado no Supabase (Gasto Fixo): {e}")
+        raise e
 
 def editar_gasto_fixo(gasto_id, nome, valor, frequencia, categoria):
-    supabase.table("fixed_expenses").update({
-        "nome": nome,
-        "valor": float(valor),
-        "frequencia": frequencia,
-        "categoria": categoria
-    }).eq("id", gasto_id).eq("user_id", user_id_atual).execute()
+    try:
+        supabase.table("fixed_expenses").update({
+            "nome": nome,
+            "valor": float(valor),
+            "frequencia": frequencia,
+            "categoria": categoria
+        }).eq("id", gasto_id).eq("user_id", user_id_atual).execute()
+    except Exception as e:
+        st.error(f"Erro ao atualizar gasto fixo: {e}")
 
 def excluir_gasto_fixo(gasto_id):
-    supabase.table("fixed_expenses").delete().eq("id", gasto_id).eq("user_id", user_id_atual).execute()
+    try:
+        supabase.table("fixed_expenses").delete().eq("id", gasto_id).eq("user_id", user_id_atual).execute()
+    except Exception as e:
+        st.error(f"Erro ao excluir gasto fixo: {e}")
 
 def carregar_metas():
     try:
         res = supabase.table("goals").select("*").eq("user_id", user_id_atual).order("id").execute()
         return res.data if res.data else []
-    except Exception:
+    except Exception as e:
         return []
 
 def adicionar_meta(nome, valor_desejado, valor_guardado, prazo):
-    supabase.table("goals").insert({
-        "user_id": user_id_atual,
-        "nome": nome,
-        "valor_desejado": float(valor_desejado),
-        "valor_guardado": float(valor_guardado),
-        "prazo": prazo
-    }).execute()
+    try:
+        supabase.table("goals").insert({
+            "user_id": user_id_atual,
+            "nome": nome,
+            "valor_desejado": float(valor_desejado),
+            "valor_guardado": float(valor_guardado),
+            "prazo": prazo
+        }).execute()
+    except Exception as e:
+        st.error(f"Erro ao adicionar meta: {e}")
 
 def editar_meta(meta_id, nome, valor_desejado, prazo):
-    supabase.table("goals").update({
-        "nome": nome,
-        "valor_desejado": float(valor_desejado),
-        "prazo": prazo
-    }).eq("id", meta_id).eq("user_id", user_id_atual).execute()
+    try:
+        supabase.table("goals").update({
+            "nome": nome,
+            "valor_desejado": float(valor_desejado),
+            "prazo": prazo
+        }).eq("id", meta_id).eq("user_id", user_id_atual).execute()
+    except Exception as e:
+        st.error(f"Erro ao atualizar meta: {e}")
 
 def depositar_meta(meta_id, novo_valor_guardado):
-    supabase.table("goals").update({
-        "valor_guardado": float(novo_valor_guardado)
-    }).eq("id", meta_id).eq("user_id", user_id_atual).execute()
+    try:
+        supabase.table("goals").update({
+            "valor_guardado": float(novo_valor_guardado)
+        }).eq("id", meta_id).eq("user_id", user_id_atual).execute()
+    except Exception as e:
+        st.error(f"Erro ao depositar na meta: {e}")
 
 def excluir_meta(meta_id):
-    supabase.table("goals").delete().eq("id", meta_id).eq("user_id", user_id_atual).execute()
+    try:
+        supabase.table("goals").delete().eq("id", meta_id).eq("user_id", user_id_atual).execute()
+    except Exception as e:
+        st.error(f"Erro ao excluir meta: {e}")
 
 def carregar_orcamentos():
     try:
@@ -202,14 +230,20 @@ def carregar_orcamentos():
         return {}
 
 def salvar_orcamento(categoria, limite):
-    supabase.table("budgets").upsert({
-        "user_id": user_id_atual,
-        "categoria": categoria,
-        "limite": float(limite)
-    }, on_conflict="user_id,categoria").execute()
+    try:
+        supabase.table("budgets").upsert({
+            "user_id": user_id_atual,
+            "categoria": categoria,
+            "limite": float(limite)
+        }, on_conflict="user_id,categoria").execute()
+    except Exception as e:
+        st.error(f"Erro ao salvar orçamento: {e}")
 
 def deletar_orcamento(categoria):
-    supabase.table("budgets").delete().eq("categoria", categoria).eq("user_id", user_id_atual).execute()
+    try:
+        supabase.table("budgets").delete().eq("categoria", categoria).eq("user_id", user_id_atual).execute()
+    except Exception as e:
+        st.error(f"Erro ao excluir orçamento: {e}")
 
 st.title("💰 Meu Financeiro")
 
@@ -359,7 +393,6 @@ with tab_fixos:
   if fixed_expenses:
     for f in fixed_expenses:
       with st.expander(f"🔹 {f['nome']} - R$ {float(f['valor']):.2f} ({f['frequencia']})"):
-        # Sem st.form aqui dentro para evitar erros de aninhamento
         novo_nome = st.text_input("Alterar Nome", value=f["nome"], key=f"n_nome_{f['id']}")
         novo_valor = st.number_input("Alterar Valor (R$)", min_value=0.0, format="%.2f", value=float(f["valor"]), key=f"n_val_{f['id']}")
         
