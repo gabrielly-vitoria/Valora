@@ -17,10 +17,10 @@ supabase: Client = init_supabase()
 
 # Configuração da Página
 st.set_page_config(
-    page_title="Meu Financeiro", page_icon="💰", layout="centered"
+    page_title="Valora - Controle Financeiro", page_icon="💰", layout="centered"
 )
 
-# Estilização visual inspirada no tema original (tons de roxo/lilás)
+# Estilização visual (tons de roxo/lilás)
 st.markdown(
     """
     <style>
@@ -54,10 +54,65 @@ CATEGORIAS_FIXAS = [
     "Outros",
 ]
 
-# --- FUNÇÕES DE SUPORTE AO SUPABASE (TRANSAÇÕES) ---
+# --- CONTROLE DE SESSÃO DE AUTENTICAÇÃO ---
+if "user" not in st.session_state:
+    st.session_state.user = None
+
+# Se não estiver logado, mostra a tela de Login/Cadastro
+if st.session_state.user is None:
+    st.title("💰 Valora - Entrar ou Criar Conta")
+    
+    aba_login, aba_cadastro = st.tabs(["Entrar", "Criar Conta"])
+    
+    with aba_login:
+        st.subheader("Acesse a sua conta")
+        email_login = st.text_input("E-mail", key="email_l")
+        senha_login = st.text_input("Senha", type="password", key="senha_l")
+        
+        if st.button("Entrar"):
+            try:
+                response = supabase.auth.sign_in_with_password({
+                    "email": email_login,
+                    "password": senha_login
+                })
+                st.session_state.user = response.user
+                st.success("Login efetuado com sucesso!")
+                st.rerun()
+            except Exception as e:
+                st.error(f"Erro ao entrar: E-mail ou senha incorretos.")
+                
+    with aba_cadastro:
+        st.subheader("Registe uma nova conta")
+        email_cad = st.text_input("E-mail", key="email_c")
+        senha_cad = st.text_input("Senha (mínimo 6 caracteres)", type="password", key="senha_c")
+        
+        if st.button("Criar Conta"):
+            try:
+                response = supabase.auth.sign_up({
+                    "email": email_cad,
+                    "password": senha_cad
+                })
+                st.success("Conta criada com sucesso! Verifique seu e-mail (se necessário) ou faça login na aba 'Entrar'.")
+            except Exception as e:
+                st.error(f"Erro ao criar conta: {e}")
+                
+    st.stop(script_execution=None)  # Para a execução aqui até o usuário logar
+
+# Se chegou aqui, o usuário está logado!
+user_id_atual = st.session_state.user.id
+
+# Botão de Logout na barra lateral
+with st.sidebar:
+    st.write(f"Logado como: **{st.session_state.user.email}**")
+    if st.button("🚪 Terminar Sessão"):
+        supabase.auth.sign_out()
+        st.session_state.user = None
+        st.rerun()
+
+# --- FUNÇÕES DE SUPORTE AO SUPABASE (COM USER_ID REAL) ---
 def carregar_transacoes_supabase():
     try:
-        response = supabase.table("transactions").select("*").execute()
+        response = supabase.table("transactions").select("*").eq("user_id", user_id_atual).execute()
         return response.data if response.data else []
     except Exception as e:
         st.error(f"Erro ao carregar transações do Supabase: {e}")
@@ -66,26 +121,25 @@ def carregar_transacoes_supabase():
 def adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov):
     try:
         response = supabase.table("transactions").insert({
-            "user_id": "default_user",
+            "user_id": user_id_atual,  # Vincula estritamente ao usuário logado
             "tipo": tipo,
             "valor": float(valor),
             "categoria": categoria,
             "descricao": descricao,
             "data": data_mov
         }).execute()
-        st.success("Salvo com sucesso!")
     except Exception as e:
         st.error(f"Erro detalhado do Supabase: {str(e)}")
 
 def excluir_transacao_supabase(transacao_id):
     try:
-        supabase.table("transactions").delete().eq("id", transacao_id).execute()
-        st.success("Transação excluída com sucesso!")
+        supabase.table("transactions").delete().eq("id", transacao_id).eq("user_id", user_id_atual).execute()
     except Exception as e:
         st.error(f"Erro ao excluir do Supabase: {e}")
 
-# Para metas, orçamentos e gastos fixos
-FILE_NAME = "finance_data.json"
+# Para metas, orçamentos e gastos fixos salvos em JSON local por usuário, 
+# podemos isolar o arquivo usando o ID do usuário:
+FILE_NAME = f"finance_data_{user_id_atual}.json"
 
 def load_local_data():
   if os.path.exists(FILE_NAME):
@@ -113,14 +167,13 @@ tab_inicio, tab_mov, tab_fixos, tab_metas, tab_relatorios = st.tabs(
     ["Início", "Movimentações", "Gastos Fixos", "Metas", "Relatórios"]
 )
 
-# Carregar transações diretamente da tabela do Supabase
+# Carregar transações do usuário logado
 transactions = carregar_transacoes_supabase()
 
 # --- ABA 1: INÍCIO ---
 with tab_inicio:
   st.subheader("Visão Geral")
 
-  # Gestão de Orçamentos
   with st.expander("⚙️ Definir Limites de Orçamento por Categoria"):
     col_orc1, col_orc2 = st.columns(2)
     with col_orc1:
@@ -152,13 +205,8 @@ with tab_inicio:
       else:
         st.info("Nenhum orçamento definido.")
 
-  # Cálculos de Totais baseados no Supabase
-  total_receitas = sum(
-      t["valor"] for t in transactions if t["tipo"] == "Receita"
-  )
-  total_despesas = sum(
-      t["valor"] for t in transactions if t["tipo"] == "Despesa"
-  )
+  total_receitas = sum(t["valor"] for t in transactions if t["tipo"] == "Receita")
+  total_despesas = sum(t["valor"] for t in transactions if t["tipo"] == "Despesa")
   saldo_atual = total_receitas - total_despesas
 
   total_fixos_mensal = 0.0
@@ -177,10 +225,9 @@ with tab_inicio:
   )
   valor_estimado = saldo_atual - total_fixos_mensal - total_guardado_metas
 
-  # Exibição de Cards Estilizados
   st.metric(label="💳 Saldo Virtual", value=f"R$ {saldo_atual:.2f}")
   st.metric(
-      label="✨ Valor Previsto Disponível (Fixos e Metas Descontado)",
+      label="✨ Valor Estimado Disponível (Livre de Fixos e Metas)",
       value=f"R$ {valor_estimado:.2f}",
   )
 
@@ -223,25 +270,8 @@ with tab_mov:
       if valor <= 0:
         st.error("Digite um valor válido!")
       else:
-        if (
-            tipo == "Despesa"
-            and categoria in local_data.get("budgets", {})
-            and local_data["budgets"][categoria] > 0
-        ):
-          limite = local_data["budgets"][categoria]
-          gasto_atual_cat = sum(
-              t["valor"]
-              for t in transactions
-              if t["tipo"] == "Despesa" and t["categoria"] == categoria
-          )
-          if (gasto_atual_cat + valor) > limite:
-            st.warning(
-                f"⚠️ Atenção! Vai ultrapassar o limite configurado de R$"
-                f" {limite:.2f} para a categoria '{categoria}'."
-            )
-
-        # Grava diretamente no Supabase
         adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov)
+        st.success("Movimentação registada com sucesso!")
         st.rerun()
 
   st.markdown("### Histórico")
@@ -406,7 +436,7 @@ with tab_relatorios:
 
     goals = local_data.get("goals", [])
     if goals:
-      nomes = [g["nome"] for g in goals]
+      nomes = [g["name"] for g in goals] if "name" in goals[0] else [g["nome"] for g in goals]
       guardados = [g["valor_guardado"] for g in goals]
       desejados = [g["valor_desejado"] for g in goals]
 
