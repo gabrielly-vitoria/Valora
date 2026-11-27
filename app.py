@@ -55,7 +55,6 @@ CATEGORIAS_FIXAS = [
 if "user" not in st.session_state:
     st.session_state.user = None
 
-# Tenta restaurar a sessão pela URL caso a página tenha sido recarregada
 if st.session_state.user is None and "session_token" in st.query_params:
     try:
         token = st.query_params["session_token"]
@@ -66,7 +65,6 @@ if st.session_state.user is None and "session_token" in st.query_params:
     except Exception:
         st.query_params.clear()
 
-# Se ainda não estiver logado, mostra a tela de Login/Cadastro
 if st.session_state.user is None:
     st.title("💰 Valora - Entrar ou Criar Conta")
     
@@ -107,10 +105,8 @@ if st.session_state.user is None:
                 
     st.stop()
 
-# Se chegou aqui, o usuário está logado!
 user_id_atual = st.session_state.user.id
 
-# Botão de Logout na barra lateral
 with st.sidebar:
     st.write(f"Logado como: **{st.session_state.user.email}**")
     if st.button("🚪 Terminar Sessão"):
@@ -119,37 +115,27 @@ with st.sidebar:
         st.query_params.clear()
         st.rerun()
         
-# --- FUNÇÕES DO SUPABASE (DADOS ISOLADOS POR USUÁRIO) ---
-
-# 1. Transações
+# --- FUNÇÕES DO SUPABASE ---
 def carregar_transacoes():
     try:
         response = supabase.table("transactions").select("*").eq("user_id", user_id_atual).execute()
         return response.data if response.data else []
     except Exception as e:
-        st.error(f"Erro ao carregar transações: {e}")
         return []
 
 def adicionar_transacao(tipo, valor, categoria, descricao, data_mov):
-    try:
-        supabase.table("transactions").insert({
-            "user_id": user_id_atual,
-            "tipo": tipo,
-            "valor": float(valor),
-            "categoria": categoria,
-            "descricao": descricao,
-            "data": data_mov
-        }).execute()
-    except Exception as e:
-        st.error(f"Erro ao inserir transação: {e}")
+    supabase.table("transactions").insert({
+        "user_id": user_id_atual,
+        "tipo": tipo,
+        "valor": float(valor),
+        "categoria": categoria,
+        "descricao": descricao,
+        "data": data_mov
+    }).execute()
 
 def excluir_transacao(transacao_id):
-    try:
-        supabase.table("transactions").delete().eq("id", transacao_id).eq("user_id", user_id_atual).execute()
-    except Exception as e:
-        st.error(f"Erro ao excluir transação: {e}")
+    supabase.table("transactions").delete().eq("id", transacao_id).eq("user_id", user_id_atual).execute()
 
-# 2. Gastos Fixos
 def carregar_gastos_fixos():
     try:
         res = supabase.table("fixed_expenses").select("*").eq("user_id", user_id_atual).order("id").execute()
@@ -177,7 +163,6 @@ def editar_gasto_fixo(gasto_id, nome, valor, frequencia, categoria):
 def excluir_gasto_fixo(gasto_id):
     supabase.table("fixed_expenses").delete().eq("id", gasto_id).eq("user_id", user_id_atual).execute()
 
-# 3. Metas
 def carregar_metas():
     try:
         res = supabase.table("goals").select("*").eq("user_id", user_id_atual).order("id").execute()
@@ -209,7 +194,6 @@ def depositar_meta(meta_id, novo_valor_guardado):
 def excluir_meta(meta_id):
     supabase.table("goals").delete().eq("id", meta_id).eq("user_id", user_id_atual).execute()
 
-# 4. Orçamentos
 def carregar_orcamentos():
     try:
         res = supabase.table("budgets").select("*").eq("user_id", user_id_atual).execute()
@@ -229,17 +213,14 @@ def deletar_orcamento(categoria):
 
 st.title("💰 Meu Financeiro")
 
-# Navegação por Abas
 tab_inicio, tab_mov, tab_fixos, tab_metas, tab_relatorios = st.tabs(
     ["Início", "Movimentações", "Gastos Fixos", "Metas", "Relatórios"]
 )
 
-# Carregar todos os dados do Supabase para o usuário logado
 transactions = carregar_transacoes()
 fixed_expenses = carregar_gastos_fixos()
 goals = carregar_metas()
 budgets = carregar_orcamentos()
-
 
 # --- ABA 1: INÍCIO ---
 with tab_inicio:
@@ -255,7 +236,7 @@ with tab_inicio:
       if st.button("Salvar Orçamento"):
         if val_orc > 0:
           salvar_orcamento(cat_orc, val_orc)
-          st.success(f"Orçamento para '{cat_orc}' definido para R$ {val_orc:.2f}!")
+          st.success(f"Orçamento para '{cat_orc}' definido!")
         else:
           deletar_orcamento(cat_orc)
           st.success(f"Orçamento para '{cat_orc}' removido!")
@@ -314,13 +295,12 @@ with tab_inicio:
   else:
     st.info("Ainda sem movimentações registadas.")
 
-
 # --- ABA 2: MOVIMENTAÇÕES ---
 with tab_mov:
   st.subheader("Registar / Gerir Movimentações")
 
   filtro_mes = st.text_input(
-      "Filtrar por Mês (MM/AAAA ou deixe em branco para ver tudo):",
+      "Filtrar por Mês (MM/AAAA ou deixe em branco):",
       datetime.date.today().strftime("%m/%Y"),
   )
 
@@ -333,13 +313,12 @@ with tab_mov:
         "Data (DD/MM/AAAA)", datetime.date.today().strftime("%d/%m/%Y")
     )
 
-    submitted = st.form_submit_button("Adicionar Movimentação")
-    if submitted:
+    if st.form_submit_button("Adicionar Movimentação"):
       if valor <= 0:
         st.error("Digite um valor válido!")
       else:
         adicionar_transacao(tipo, valor, categoria, descricao, data_mov)
-        st.success("Movimentação registada com sucesso!")
+        st.success("Movimentação registada!")
         st.rerun()
 
   st.markdown("### Histórico")
@@ -358,7 +337,6 @@ with tab_mov:
   else:
     st.info("Sem movimentações para exibir.")
 
-
 # --- ABA 3: GASTOS FIXOS ---
 with tab_fixos:
   st.subheader("Gastos Fixos Recorrentes")
@@ -374,35 +352,35 @@ with tab_fixos:
         st.error("Preencha o nome e um valor válido.")
       else:
         adicionar_gasto_fixo(nome_fixo, valor_fixo, freq_fixo, cat_fixo)
-        st.success("Gasto fixo cadastrado com sucesso!")
+        st.success("Gasto fixo cadastrado!")
         st.rerun()
 
   st.markdown("### Lista de Gastos Fixos")
   if fixed_expenses:
     for f in fixed_expenses:
-      col_item, col_btn = st.columns([4, 1])
-      
-      with col_item:
-        with st.expander(f"🔹 {f['nome']} - R$ {float(f['valor']):.2f} ({f['frequencia']})"):
-          with st.form(key=f"form_edit_fixo_{f['id']}"):
-            novo_nome = st.text_input("Novo Nome", value=f["nome"])
-            novo_valor = st.number_input("Novo Valor (R$)", min_value=0.0, format="%.2f", value=float(f["valor"]))
-            nova_freq = st.selectbox("Nova Frequência", ["Semanal", "Mensal", "Anual"], index=["Semanal", "Mensal", "Anual"].index(f["frequencia"]))
-            nova_cat = st.selectbox("Nova Categoria", CATEGORIAS_FIXAS, index=CATEGORIAS_FIXAS.index(f["categoria"]) if f["categoria"] in CATEGORIAS_FIXAS else 0)
+      with st.expander(f"🔹 {f['nome']} - R$ {float(f['valor']):.2f} ({f['frequencia']})"):
+        # Sem st.form aqui dentro para evitar erros de aninhamento
+        novo_nome = st.text_input("Alterar Nome", value=f["nome"], key=f"n_nome_{f['id']}")
+        novo_valor = st.number_input("Alterar Valor (R$)", min_value=0.0, format="%.2f", value=float(f["valor"]), key=f"n_val_{f['id']}")
+        
+        freqs = ["Semanal", "Mensal", "Anual"]
+        idx_freq = freqs.index(f["frequencia"]) if f["frequencia"] in freqs else 1
+        nova_freq = st.selectbox("Alterar Frequência", freqs, index=idx_freq, key=f"n_freq_{f['id']}")
+        
+        idx_cat = CATEGORIAS_FIXAS.index(f["categoria"]) if f["categoria"] in CATEGORIAS_FIXAS else 0
+        nova_cat = st.selectbox("Alterar Categoria", CATEGORIAS_FIXAS, index=idx_cat, key=f"n_cat_{f['id']}")
 
-            if st.form_submit_button("Salvar Alterações"):
-              editar_gasto_fixo(f["id"], novo_nome, novo_valor, nova_freq, nova_cat)
-              st.success("Gasto fixo atualizado com sucesso!")
-              st.rerun()
-
-      with col_btn:
-        st.write("")
-        if st.button("🗑️ Excluir", key=f"del_fixo_{f['id']}"):
+        col_salvar, col_excluir = st.columns(2)
+        if col_salvar.button("💾 Salvar Alterações", key=f"salvar_fixo_{f['id']}"):
+          editar_gasto_fixo(f["id"], novo_nome, novo_valor, nova_freq, nova_cat)
+          st.success("Atualizado com sucesso!")
+          st.rerun()
+          
+        if col_excluir.button("🗑️ Excluir Gasto", key=f"del_fixo_{f['id']}"):
           excluir_gasto_fixo(f["id"])
           st.rerun()
   else:
     st.info("Nenhum gasto fixo cadastrado.")
-
 
 # --- ABA 4: METAS ---
 with tab_metas:
@@ -419,7 +397,7 @@ with tab_metas:
         st.error("Preencha o nome e um valor desejado válido.")
       else:
         adicionar_meta(nome_meta, val_desejado, val_guardado, prazo_meta if prazo_meta else "Indefinido")
-        st.success("Meta criada com sucesso!")
+        st.success("Meta criada!")
         st.rerun()
 
   st.markdown("### Acompanhamento")
@@ -428,23 +406,18 @@ with tab_metas:
       val_des = float(g["valor_desejado"])
       val_gua = float(g["valor_guardado"])
       
-      col_m1, col_m2 = st.columns([4, 1])
-      
-      with col_m1:
-        with st.expander(f"🎯 {g['nome']} | Guardado: R$ {val_gua:.2f} / R$ {val_des:.2f}"):
-          with st.form(key=f"form_edit_meta_{g['id']}"):
-            novo_nome_meta = st.text_input("Nome da Meta", value=g["nome"])
-            novo_val_desejado = st.number_input("Valor Desejado (R$)", min_value=0.0, format="%.2f", value=val_des)
-            novo_prazo = st.text_input("Prazo", value=g.get("prazo") or "Indefinido")
+      with st.expander(f"🎯 {g['nome']} | Guardado: R$ {val_gua:.2f} / R$ {val_des:.2f}"):
+        novo_nome_meta = st.text_input("Alterar Nome", value=g["nome"], key=f"n_m_nome_{g['id']}")
+        novo_val_desejado = st.number_input("Alterar Valor Desejado", min_value=0.0, format="%.2f", value=val_des, key=f"n_m_val_{g['id']}")
+        novo_prazo = st.text_input("Alterar Prazo", value=g.get("prazo") or "Indefinido", key=f"n_m_prazo_{g['id']}")
 
-            if st.form_submit_button("Atualizar Meta"):
-              editar_meta(g["id"], novo_nome_meta, novo_val_desejado, novo_prazo)
-              st.success("Meta atualizada com sucesso!")
-              st.rerun()
-
-      with col_m2:
-        st.write("")
-        if st.button("🗑️ Excluir", key=f"del_meta_{g['id']}"):
+        col_sm, col_em = st.columns(2)
+        if col_sm.button("💾 Salvar Meta", key=f"salvar_meta_{g['id']}"):
+          editar_meta(g["id"], novo_nome_meta, novo_val_desejado, novo_prazo)
+          st.success("Meta atualizada!")
+          st.rerun()
+          
+        if col_em.button("🗑️ Excluir Meta", key=f"del_meta_{g['id']}"):
           excluir_meta(g["id"])
           st.rerun()
 
@@ -453,15 +426,14 @@ with tab_metas:
       if col_dep2.button("Depositar", key=f"btn_dep_{g['id']}"):
         if add_val > 0:
           depositar_meta(g["id"], val_gua + add_val)
-          st.success("Valor adicionado à meta!")
+          st.success("Valor adicionado!")
           st.rerun()
 
       st.markdown("---")
   else:
     st.info("Nenhuma meta cadastrada.")
 
-
-# --- ABA 5: RELATÓRIOS (PLOTLY INTERATIVO) ---
+# --- ABA 5: RELATÓRIOS ---
 with tab_relatorios:
     st.subheader("Relatórios e Gráficos Interativos")
 
@@ -476,7 +448,6 @@ with tab_relatorios:
     if despesas or goals:
         col_r1, col_r2 = st.columns(2)
 
-        # Gráfico 1: Pizza de Despesas por Categoria
         with col_r1:
             if despesas:
                 categorias = {}
@@ -500,9 +471,8 @@ with tab_relatorios:
                 fig_pie.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
                 st.plotly_chart(fig_pie, use_container_width=True)
             else:
-                st.info("Sem despesas para exibir no gráfico de categorias.")
+                st.info("Sem despesas para exibir.")
 
-        # Gráfico 2: Barras de Progresso das Metas
         with col_r2:
             if goals:
                 nomes = [g["nome"] for g in goals]
@@ -521,6 +491,6 @@ with tab_relatorios:
                 )
                 st.plotly_chart(fig_bar, use_container_width=True)
             else:
-                st.info("Nenhuma meta cadastrada para exibir.")
+                st.info("Nenhuma meta cadastrada.")
     else:
-        st.info("Adicione despesas ou metas para visualizar os relatórios interativos.")
+        st.info("Adicione despesas ou metas para visualizar os relatórios.")
