@@ -5,20 +5,7 @@ import matplotlib.pyplot as plt
 import streamlit as st
 from supabase import create_client, Client
 
-# ---- LIGAÇÃO AO SUPABASE ----
-url = st.secrets["supabase"]["url"]
-key = st.secrets["supabase"]["key"]
 
-@st.cache_resource
-def init_supabase() -> Client:
-    return create_client(url, key)
-
-supabase: Client = init_supabase()
-
-# Configuração da Página
-st.set_page_config(
-    page_title="Meu Financeiro", page_icon="💰", layout="centered"
-)
 
 # Estilização visual inspirada no tema original (tons de roxo/lilás)
 st.markdown(
