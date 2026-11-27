@@ -86,7 +86,7 @@ if st.session_state.user is None:
                 st.success("Login efetuado com sucesso!")
                 st.rerun()
             except Exception as e:
-                st.error("Erro ao entrar: E-mail ou senha incorretos.")
+                st.error("Erro ao entrar: E-mail ou senha incorretos ou e-mail não confirmado.")
                 
     with aba_cadastro:
         st.subheader("Registe uma nova conta")
@@ -99,9 +99,28 @@ if st.session_state.user is None:
                     "email": email_cad,
                     "password": senha_cad
                 })
-                st.success("Conta criada com sucesso! Faça login na aba 'Entrar'.")
+                st.session_state["email_pendente_confirmacao"] = email_cad
+                st.success("Conta criada com sucesso! Verifique o seu e-mail para obter o código de confirmação.")
             except Exception as e:
                 st.error(f"Erro ao criar conta: {e}")
+
+        # Se houver um e-mail aguardando confirmação, exibe a caixa para digitar o OTP
+        if "email_pendente_confirmacao" in st.session_state:
+            st.markdown("---")
+            st.markdown("### ✉️ Confirme o seu E-mail")
+            codigo_otp = st.text_input("Digite o código de 6 dígitos enviado para o seu e-mail", key="codigo_otp_input")
+            
+            if st.button("Verificar Código"):
+                try:
+                    supabase.auth.verify_otp({
+                        "email": st.session_state["email_pendente_confirmacao"],
+                        "token": codigo_otp,
+                        "type": "signup"
+                    })
+                    st.success("E-mail confirmado com sucesso! Já pode ir na aba 'Entrar' e acessar sua conta.")
+                    del st.session_state["email_pendente_confirmacao"]
+                except Exception as e:
+                    st.error(f"Código inválido ou expirado: {e}")
                 
     st.stop()
 
@@ -120,7 +139,7 @@ def carregar_transacoes():
     try:
         response = supabase.table("transactions").select("*").eq("user_id", user_id_atual).execute()
         return response.data if response.data else []
-    except Exception as e:
+    except Exception:
         return []
 
 def adicionar_transacao(tipo, valor, categoria, descricao, data_mov):
@@ -146,7 +165,7 @@ def carregar_gastos_fixos():
     try:
         res = supabase.table("fixed_expenses").select("*").eq("user_id", user_id_atual).order("id").execute()
         return res.data if res.data else []
-    except Exception as e:
+    except Exception:
         return []
 
 def adicionar_gasto_fixo(nome, valor, frequencia, categoria):
@@ -159,8 +178,7 @@ def adicionar_gasto_fixo(nome, valor, frequencia, categoria):
             "categoria": categoria
         }).execute()
     except Exception as e:
-        st.error(f"Erro detalhado no Supabase (Gasto Fixo): {e}")
-        raise e
+        st.error(f"Erro no Supabase (Gasto Fixo): {e}")
 
 def editar_gasto_fixo(gasto_id, nome, valor, frequencia, categoria):
     try:
@@ -183,7 +201,7 @@ def carregar_metas():
     try:
         res = supabase.table("goals").select("*").eq("user_id", user_id_atual).order("id").execute()
         return res.data if res.data else []
-    except Exception as e:
+    except Exception:
         return []
 
 def adicionar_meta(nome, valor_desejado, valor_guardado, prazo):
