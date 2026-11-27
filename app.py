@@ -54,11 +54,23 @@ CATEGORIAS_FIXAS = [
     "Outros",
 ]
 
-# --- CONTROLE DE SESSÃO DE AUTENTICAÇÃO ---
+# --- CONTROLE DE SESSÃO PERSISTENTE ---
 if "user" not in st.session_state:
     st.session_state.user = None
 
-# Se não estiver logado, mostra a tela de Login/Cadastro
+# Tenta restaurar a sessão pela URL caso a página tenha sido recarregada
+if st.session_state.user is None and "session_token" in st.query_params:
+    try:
+        token = st.query_params["session_token"]
+        res = supabase.auth.refresh_session(token)
+        if res.user and res.session:
+            st.session_state.user = res.user
+            st.query_params["session_token"] = res.session.refresh_token
+    except Exception:
+        # Se o token expirou ou for inválido, limpa da URL
+        st.query_params.clear()
+
+# Se ainda não estiver logado, mostra a tela de Login/Cadastro
 if st.session_state.user is None:
     st.title("💰 Valora - Entrar ou Criar Conta")
     
@@ -76,10 +88,12 @@ if st.session_state.user is None:
                     "password": senha_login
                 })
                 st.session_state.user = response.user
+                # Salva o token na URL para sobreviver ao F5
+                st.query_params["session_token"] = response.session.refresh_token
                 st.success("Login efetuado com sucesso!")
                 st.rerun()
             except Exception as e:
-                st.error(f"Erro ao entrar: E-mail ou senha incorretos.")
+                st.error("Erro ao entrar: E-mail ou senha incorretos.")
                 
     with aba_cadastro:
         st.subheader("Registe uma nova conta")
@@ -88,27 +102,28 @@ if st.session_state.user is None:
         
         if st.button("Criar Conta"):
             try:
-                response = supabase.auth.sign_up({
+                supabase.auth.sign_up({
                     "email": email_cad,
                     "password": senha_cad
                 })
-                st.success("Conta criada com sucesso! Verifique seu e-mail (se necessário) ou faça login na aba 'Entrar'.")
+                st.success("Conta criada com sucesso! Faça login na aba 'Entrar'.")
             except Exception as e:
                 st.error(f"Erro ao criar conta: {e}")
                 
-    st.stop()  # Para a execução aqui até o usuário logar
+    st.stop()
 
 # Se chegou aqui, o usuário está logado!
 user_id_atual = st.session_state.user.id
 
-# Botão de Logout na barra lateral
+# Botão de Logout na barra lateral (limpando a sessão e a URL)
 with st.sidebar:
     st.write(f"Logado como: **{st.session_state.user.email}**")
     if st.button("🚪 Terminar Sessão"):
         supabase.auth.sign_out()
         st.session_state.user = None
+        st.query_params.clear()
         st.rerun()
-
+        
 # --- FUNÇÕES DE SUPORTE AO SUPABASE (COM USER_ID REAL) ---
 def carregar_transacoes_supabase():
     try:
