@@ -96,7 +96,7 @@ if st.session_state.user is None:
             except Exception as e:
                 st.error(f"Erro ao criar conta: {e}")
                 
-    st.stop(script_execution=None)  # Para a execução aqui até o usuário logar
+    st.stop()  # Para a execução aqui até o usuário logar
 
 # Se chegou aqui, o usuário está logado!
 user_id_atual = st.session_state.user.id
