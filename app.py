@@ -5,7 +5,19 @@ import matplotlib.pyplot as plt
 import streamlit as st
 from supabase import create_client, Client
 
-
+def adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov):
+    try:
+        response = supabase.table("transactions").insert({
+            "user_id": "default_user",
+            "tipo": tipo,
+            "valor": float(valor),
+            "categoria": categoria,
+            "descricao": descricao,
+            "data": data_mov
+        }).execute()
+        st.success("Salvo com sucesso!")
+    except Exception as e:
+        st.error(f"Erro detalhado do Supabase: {str(e)}")
 
 # Estilização visual inspirada no tema original (tons de roxo/lilás)
 st.markdown(
