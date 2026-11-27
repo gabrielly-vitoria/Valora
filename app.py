@@ -42,32 +42,19 @@ CATEGORIAS_FIXAS = [
 ]
 
 # --- FUNÇÕES DE SUPORTE AO SUPABASE (TRANSAÇÕES) ---
-def carregar_transacoes_supabase():
-    try:
-        response = supabase.table("transactions").select("*").execute()
-        return response.data if response.data else []
-    except Exception as e:
-        st.error(f"Erro ao carregar transações do Supabase: {e}")
-        return []
-
 def adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov):
     try:
-        supabase.table("transactions").insert({
-            "user_id": "default_user",  # Valor temporário para testes
+        response = supabase.table("transactions").insert({
+            "user_id": "default_user",
             "tipo": tipo,
             "valor": float(valor),
             "categoria": categoria,
             "descricao": descricao,
             "data": data_mov
         }).execute()
+        st.success("Salvo com sucesso!")
     except Exception as e:
-        st.error(f"Erro ao guardar no Supabase: {e}")
-
-def excluir_transacao_supabase(transacao_id):
-    try:
-        supabase.table("transactions").delete().eq("id", transacao_id).execute()
-    except Exception as e:
-        st.error(f"Erro ao excluir do Supabase: {e}")
+        st.error(f"Erro detalhado do Supabase: {str(e)}")
 
 # Para metas, orçamentos e gastos fixos (mantemos em sessão/json local por enquanto, ou focamos nas transações)
 FILE_NAME = "finance_data.json"
