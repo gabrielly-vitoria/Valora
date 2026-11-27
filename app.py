@@ -5,19 +5,20 @@ import matplotlib.pyplot as plt
 import streamlit as st
 from supabase import create_client, Client
 
-def adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov):
-    try:
-        response = supabase.table("transactions").insert({
-            "user_id": "default_user",
-            "tipo": tipo,
-            "valor": float(valor),
-            "categoria": categoria,
-            "descricao": descricao,
-            "data": data_mov
-        }).execute()
-        st.success("Salvo com sucesso!")
-    except Exception as e:
-        st.error(f"Erro detalhado do Supabase: {str(e)}")
+# ---- LIGAÇÃO AO SUPABASE ----
+url = st.secrets["supabase"]["url"]
+key = st.secrets["supabase"]["key"]
+
+@st.cache_resource
+def init_supabase() -> Client:
+    return create_client(url, key)
+
+supabase: Client = init_supabase()
+
+# Configuração da Página
+st.set_page_config(
+    page_title="Meu Financeiro", page_icon="💰", layout="centered"
+)
 
 # Estilização visual inspirada no tema original (tons de roxo/lilás)
 st.markdown(
@@ -54,6 +55,14 @@ CATEGORIAS_FIXAS = [
 ]
 
 # --- FUNÇÕES DE SUPORTE AO SUPABASE (TRANSAÇÕES) ---
+def carregar_transacoes_supabase():
+    try:
+        response = supabase.table("transactions").select("*").execute()
+        return response.data if response.data else []
+    except Exception as e:
+        st.error(f"Erro ao carregar transações do Supabase: {e}")
+        return []
+
 def adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov):
     try:
         response = supabase.table("transactions").insert({
@@ -68,7 +77,14 @@ def adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov):
     except Exception as e:
         st.error(f"Erro detalhado do Supabase: {str(e)}")
 
-# Para metas, orçamentos e gastos fixos (mantemos em sessão/json local por enquanto, ou focamos nas transações)
+def excluir_transacao_supabase(transacao_id):
+    try:
+        supabase.table("transactions").delete().eq("id", transacao_id).execute()
+        st.success("Transação excluída com sucesso!")
+    except Exception as e:
+        st.error(f"Erro ao excluir do Supabase: {e}")
+
+# Para metas, orçamentos e gastos fixos
 FILE_NAME = "finance_data.json"
 
 def load_local_data():
@@ -226,7 +242,6 @@ with tab_mov:
 
         # Grava diretamente no Supabase
         adicionar_transacao_supabase(tipo, valor, categoria, descricao, data_mov)
-        st.success("Movimentação registada com sucesso no Supabase!")
         st.rerun()
 
   st.markdown("### Histórico")
