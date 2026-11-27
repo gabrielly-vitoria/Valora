@@ -180,7 +180,7 @@ with tab_inicio:
   # Exibição de Cards Estilizados
   st.metric(label="💳 Saldo Virtual", value=f"R$ {saldo_atual:.2f}")
   st.metric(
-      label="✨ Valor Estimado Disponível (Livre de Fixos e Metas)",
+      label="✨ Valor Previsto Disponível (Fixos e Metas Descontado)",
       value=f"R$ {valor_estimado:.2f}",
   )
 
