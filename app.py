@@ -415,73 +415,67 @@ with tab_metas:
     st.info("Nenhuma meta cadastrada.")
 
 
-# --- ABA 5: RELATÓRIOS ---
+# --- ABA 5: RELATÓRIOS (PLOTLY INTERATIVO) ---
 with tab_relatorios:
-  st.subheader("Relatórios e Gráficos")
+    st.subheader("Relatórios e Gráficos Interativos")
 
-  despesas = [t for t in transactions if t["tipo"] == "Despesa"] + [
-      {"categoria": f["categoria"], "valor": f["valor"]}
-      for f in local_data.get("fixed_expenses", [])
-  ]
+    import plotly.express as px
+    import plotly.graph_objects as go
 
-  if despesas:
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
-    fig.patch.set_facecolor("#ffffff")
+    despesas = [t for t in transactions if t["tipo"] == "Despesa"] + [
+        {"categoria": f["categoria"], "valor": f["valor"]}
+        for f in local_data.get("fixed_expenses", [])
+    ]
 
-    categorias = {}
-    for d in despesas:
-      cat = d["categoria"]
-      categorias[cat] = categorias.get(cat, 0.0) + d["valor"]
+    if despesas or local_data.get("goals", []):
+        col_r1, col_r2 = st.columns(2)
 
-    ax1.pie(
-        list(categorias.values()),
-        labels=list(categorias.keys()),
-        autopct="%1.1f%%",
-        startangle=90,
-        colors=[
-            "#9b72cf",
-            "#7b52ae",
-            "#b39ddb",
-            "#d1c4e9",
-            "#e1bee7",
-            "#512da8",
-        ],
-    )
-    ax1.set_title("Despesas Totais por Categoria", fontsize=10, color="#3a2e5c")
+        # Gráfico 1: Pizza de Despesas por Categoria
+        with col_r1:
+            if despesas:
+                categorias = {}
+                for d in despesas:
+                    cat = d["categoria"]
+                    categorias[cat] = categorias.get(cat, 0.0) + d["valor"]
 
-    goals = local_data.get("goals", [])
-    if goals:
-      nomes = [g["name"] for g in goals] if "name" in goals[0] else [g["nome"] for g in goals]
-      guardados = [g["valor_guardado"] for g in goals]
-      desejados = [g["valor_desejado"] for g in goals]
+                fig_pie = px.pie(
+                    names=list(categorias.keys()),
+                    values=list(categorias.values()),
+                    title="Despesas por Categoria",
+                    color_discrete_sequence=[
+                        "#9b72cf",
+                        "#7b52ae",
+                        "#b39ddb",
+                        "#d1c4e9",
+                        "#e1bee7",
+                        "#512da8",
+                    ]
+                )
+                fig_pie.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+                st.plotly_chart(fig_pie, use_container_width=True)
+            else:
+                st.info("Sem despesas para exibir no gráfico de categorias.")
 
-      x = range(len(nomes))
-      ax2.bar(x, desejados, label="Desejado", color="#e2d7f8", width=0.4)
-      ax2.bar(
-          [i + 0.2 for i in x],
-          guardados,
-          label="Guardado",
-          color="#7b52ae",
-          width=0.4,
-      )
-      ax2.set_xticks([i + 0.1 for i in x])
-      ax2.set_xticklabels(nomes, rotation=15, fontsize=8)
-      ax2.set_title("Progresso das Metas", fontsize=10, color="#3a2e5c")
-      ax2.legend(fontsize=8)
+        # Gráfico 2: Barras de Progresso das Metas
+        with col_r2:
+            goals = local_data.get("goals", [])
+            if goals:
+                nomes = [g["name"] if "name" in g else g["nome"] for g in goals]
+                guardados = [g["valor_guardado"] for g in goals]
+                desejados = [g["valor_desejado"] for g in goals]
+
+                fig_bar = go.Figure(data=[
+                    go.Bar(name='Valor Desejado', x=nomes, y=desejados, marker_color='#e2d7f8'),
+                    go.Bar(name='Já Guardado', x=nomes, y=guardados, marker_color='#7b52ae')
+                ])
+                fig_bar.update_layout(
+                    barmode='group',
+                    title="Progresso das Metas",
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)"
+                )
+                st.plotly_chart(fig_bar, use_container_width=True)
+            else:
+                st.info("Nenhuma meta cadastrada para exibir.")
     else:
-      ax2.text(
-          0.5,
-          0.5,
-          "Sem metas",
-          horizontalalignment="center",
-          verticalalignment="center",
-      )
-      ax2.set_title("Progresso das Metas", fontsize=10, color="#3a2e5c")
-
-    plt.tight_layout()
-    st.pyplot(fig)
-  else:
-    st.info(
-        "Adiciona despesas ou gastos fixos para visualizar os relatórios e"
-        " gráficos."
-    )
+        st.info("Adicione despesas ou metas para visualizar os relatórios interativos.")
